@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Door Check — Ticket Verifier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --border: #2a2a2a;
+      --green: #00ff87;
+      --red: #ff3b30;
+      --amber: #ffcc00;
+      --text: #f0f0f0;
+      --muted: #666;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+
+    /* Scanline texture */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(255,255,255,0.012) 2px,
+        rgba(255,255,255,0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .event-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(48px, 10vw, 72px);
+      letter-spacing: 0.04em;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    h1 span {
+      color: var(--green);
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+      font-family: 'DM Mono', monospace;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 16px;
+      letter-spacing: 0.1em;
+      padding: 14px 16px;
+      text-transform: uppercase;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--green);
+    }
+
+    input[type="text"]::placeholder {
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    button {
+      background: var(--green);
+      border: none;
+      border-radius: 8px;
+      color: #000;
+      cursor: pointer;
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      padding: 14px 22px;
+      text-transform: uppercase;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Result card */
+    .result {
+      display: none;
+      border-radius: 10px;
+      padding: 24px;
+      margin-top: 0;
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .result.valid {
+      background: rgba(0, 255, 135, 0.08);
+      border: 1.5px solid var(--green);
+    }
+
+    .result.invalid {
+      background: rgba(255, 59, 48, 0.08);
+      border: 1.5px solid var(--red);
+    }
+
+    .result.already-used {
+      background: rgba(255, 204, 0, 0.08);
+      border: 1.5px solid var(--amber);
+    }
+
+    .result-icon {
+      font-size: 36px;
+      margin-bottom: 12px;
+    }
+
+    .result-status {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 28px;
+      letter-spacing: 0.06em;
+      margin-bottom: 16px;
+    }
+
+    .result.valid .result-status { color: var(--green); }
+    .result.invalid .result-status { color: var(--red); }
+    .result.already-used .result-status { color: var(--amber); }
+
+    .result-detail {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .detail-item label {
+      display: block;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .detail-item span {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .mark-used-btn {
+      background: transparent;
+      border: 1px solid var(--green);
+      color: var(--green);
+      margin-top: 20px;
+      width: 100%;
+      padding: 12px;
+    }
+
+    .mark-used-btn:hover { background: rgba(0,255,135,0.1); }
+
+    /* Stats bar */
+    .stats {
+      display: flex;
+      gap: 24px;
+      margin-top: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    .stat {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 36px;
+      color: var(--green);
+    }
+
+    .stat-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .loading {
+      text-align: center;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      padding: 20px 0;
+    }
+
+    /* Config banner */
+    .config-banner {
+      background: rgba(255, 204, 0, 0.1);
+      border: 1px solid rgba(255, 204, 0, 0.3);
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-bottom: 24px;
+      width: 100%;
+      max-width: 480px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--amber);
+      line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <p class="event-label">Door Check System</p>
+    <h1>TICKET<span>.</span>VERIFY</h1>
+    <p class="subtitle" id="event-name">Loading event...</p>
+  </header>
+
+  <div class="config-banner">
+    ⚙️ <strong>Setup:</strong> Replace <code>API_BASE_URL</code> below with your deployed server URL.<br>
+    Run the server with <code>node server.js</code> and deploy to Railway/Render.
+  </div>
+
+  <div class="card">
+    <div class="input-row">
+      <input
+        type="text"
+        id="codeInput"
+        placeholder="e.g. GIG-RAH-4F2A1C"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+      />
+      <button id="checkBtn" onclick="checkTicket()">CHECK</button>
+    </div>
+
+    <div class="result" id="result">
+      <div class="result-icon" id="resultIcon"></div>
+      <div class="result-status" id="resultStatus"></div>
+      <div class="result-detail" id="resultDetail"></div>
+      <button class="mark-used-btn" id="markUsedBtn" style="display:none" onclick="markAsUsed()">
+        ✓ Mark as Checked In
+      </button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num" id="statCheckedIn">–</div>
+      <div class="stat-label">Checked In</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="statVerified">–</div>
+      <div class="stat-label">Verified</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="statPending">–</div>
+      <div class="stat-label">Pending</div>
+    </div>
+  </div>
+
+  <script>
+    // ── CONFIG ────────────────────────────────────────────────
+    const API_BASE_URL = "https://YOUR-SERVER-URL.com"; // ← Replace this!
+
+    let currentTicket = null;
+
+    // ── ENTER KEY SUPPORT ─────────────────────────────────────
+    document.getElementById('codeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') checkTicket();
+    });
+
+    // ── CHECK TICKET ──────────────────────────────────────────
+    async function checkTicket() {
+      const code = document.getElementById('codeInput').value.trim().toUpperCase();
+      if (!code) return;
+
+      const btn = document.getElementById('checkBtn');
+      btn.disabled = true;
+      btn.textContent = '...';
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/ticket/${encodeURIComponent(code)}`);
+        const data = await res.json();
+        showResult(data);
+      } catch (err) {
+        showResult({ found: false, error: true });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'CHECK';
+      }
+    }
+
+    // ── SHOW RESULT ───────────────────────────────────────────
+    function showResult(data) {
+      const el = document.getElementById('result');
+      const icon = document.getElementById('resultIcon');
+      const status = document.getElementById('resultStatus');
+      const detail = document.getElementById('resultDetail');
+      const markBtn = document.getElementById('markUsedBtn');
+
+      el.style.display = 'block';
+      markBtn.style.display = 'none';
+      currentTicket = null;
+
+      if (!data.found) {
+        el.className = 'result invalid';
+        icon.textContent = '✗';
+        status.textContent = 'INVALID CODE';
+        detail.innerHTML = `<div class="detail-item"><label>Message</label><span>Ticket not found in system</span></div>`;
+        return;
+      }
+
+      if (data.ticket.status === 'Checked In') {
+        el.className = 'result already-used';
+        icon.textContent = '⚠';
+        status.textContent = 'ALREADY USED';
+        detail.innerHTML = buildDetailHTML(data.ticket);
+        return;
+      }
+
+      if (data.ticket.status === 'Rejected') {
+        el.className = 'result invalid';
+        icon.textContent = '✗';
+        status.textContent = 'REJECTED';
+        detail.innerHTML = buildDetailHTML(data.ticket);
+        return;
+      }
+
+      if (data.ticket.status === 'Pending Verification') {
+        el.className = 'result already-used';
+        icon.textContent = '⚠';
+        status.textContent = 'PAYMENT UNVERIFIED';
+        detail.innerHTML = buildDetailHTML(data.ticket) + `<div class="detail-item" style="grid-column:span 2"><label>Note</label><span>Check UTR in UPI app before entry</span></div>`;
+        return;
+      }
+
+      // Verified ✓
+      el.className = 'result valid';
+      icon.textContent = '✓';
+      status.textContent = 'VALID TICKET';
+      detail.innerHTML = buildDetailHTML(data.ticket);
+      markBtn.style.display = 'block';
+      currentTicket = data.ticket;
+    }
+
+    function buildDetailHTML(t) {
+      return `
+        <div class="detail-item"><label>Name</label><span>${t.name}</span></div>
+        <div class="detail-item"><label>Tickets</label><span>${t.quantity}</span></div>
+        <div class="detail-item"><label>Platform</label><span>${t.platform}</span></div>
+        <div class="detail-item"><label>UTR</label><span>${t.utr}</span></div>
+        <div class="detail-item"><label>Code</label><span style="font-family:'DM Mono',monospace;font-size:12px">${t.ticketCode}</span></div>
+        <div class="detail-item"><label>Amount</label><span>₹${t.amount}</span></div>
+      `;
+    }
+
+    // ── MARK AS CHECKED IN ────────────────────────────────────
+    async function markAsUsed() {
+      if (!currentTicket) return;
+      try {
+        await fetch(`${API_BASE_URL}/api/ticket/${currentTicket.ticketCode}/checkin`, {
+          method: 'POST'
+        });
+        // Refresh display
+        currentTicket.status = 'Checked In';
+        showResult({ found: true, ticket: { ...currentTicket, status: 'Checked In' } });
+        loadStats();
+        document.getElementById('codeInput').value = '';
+        document.getElementById('codeInput').focus();
+      } catch (err) {
+        alert('Failed to update. Check connection.');
+      }
+    }
+
+    // ── LOAD STATS ────────────────────────────────────────────
+    async function loadStats() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/stats`);
+        const data = await res.json();
+        document.getElementById('statCheckedIn').textContent = data.checkedIn ?? '–';
+        document.getElementById('statVerified').textContent = data.verified ?? '–';
+        document.getElementById('statPending').textContent = data.pending ?? '–';
+        document.getElementById('event-name').textContent = data.eventName ?? '';
+      } catch {}
+    }
+
+    loadStats();
+    setInterval(loadStats, 30000); // Refresh stats every 30s
+  </script>
+</body>
+</html>
